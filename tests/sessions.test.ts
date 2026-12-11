@@ -109,3 +109,52 @@ test('a name that is not a session name, or a folder that is not there, starts n
   assert.match(String((await sessions.start({ session: 't--x', command: 'echo x', dir: path.join(root, 'nope'), note })).why), /no such folder/);
   assert.ok(!fs.existsSync(path.join(root, '.screens')));
 });
+
+// #41: `screen -dmS` can answer before `screen -ls` lists the new session (in CI a second start then made a
+// second SCREEN of the same name). A screen that lists a session only some calls after starting it, run by a stand-in.
+function lateScreen(lateBy: number) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-'));
+  fs.mkdirSync(path.join(root, 'dev'), { recursive: true });
+  const started: string[] = [];
+  let lsSince = 0;
+  const fake = async (cmd: string, args: string[]): Promise<RunAnswer> => {
+    if (args[0] === '--version') return { ok: true, code: 0, stdout: 'Screen version 4.09.01 (GNU)', stderr: '' };
+    if (args[0] === '-ls') {
+      lsSince += 1;
+      const rows = started.length && lsSince > lateBy ? started.map((s, i) => `\t${100 + i}.${s}\t(Detached)`).join('\n') : '';
+      return { ok: !!rows, code: rows ? 0 : 1, stdout: rows ? `There is a screen on:\n${rows}\n` : 'No Sockets found.\n', stderr: '' };
+    }
+    const i = args.indexOf('-dmS');
+    if (i >= 0) { started.push(args[i + 1]); lsSince = 0; return { ok: true, code: 0, stdout: '', stderr: '' }; }
+    return { ok: true, code: 0, stdout: '', stderr: '' };
+  };
+  const sessions = new Sessions({ root, settings: () => readSettings({}), run: fake, screenrc: '', env: { ...process.env, SCREENDIR: path.join(root, 'sock') } });
+  const req = { session: 't--late', command: 'sleep 30', dir: path.join(root, 'dev'), note: { dir: root, project: 'demo', workspace: 'dev', by: 'test', kind: 'run', runtime: '' } };
+  return { sessions, req, started, root };
+}
+
+test('a start answers once screen lists the session, so a second start of the name is refused, even when screen lists it late', async () => {
+  const { sessions, req, started, root } = lateScreen(3);
+  const first = await sessions.start(req);
+  assert.strictEqual(first.ok, true, first.why);
+  assert.deepStrictEqual(await sessions.start(req), { ok: false, session: 't--late', already: true });
+  assert.deepStrictEqual(started, ['t--late'], 'screen was asked to start it once');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('two starts of one name at once: one starts it, the other is refused', async () => {
+  const { sessions, req, started, root } = lateScreen(2);
+  const [a, b] = await Promise.all([sessions.start(req), sessions.start(req)]);
+  assert.deepStrictEqual([a.ok, b.ok].sort(), [false, true]);
+  assert.strictEqual((a.ok ? b : a).already, true);
+  assert.deepStrictEqual(started, ['t--late']);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a session screen never lists still answers ok after a bounded wait (screen said it started it)', { timeout: 20000 }, async () => {
+  const { sessions, req, root } = lateScreen(1000);
+  const t = Date.now();
+  assert.strictEqual((await sessions.start(req)).ok, true);
+  assert.ok(Date.now() - t < 10000, 'the wait is bounded');
+  fs.rmSync(root, { recursive: true, force: true });
+});

@@ -23,7 +23,7 @@ test('the manifest names the plugin, and every file it names ships with the pack
   }
   assert.deepStrictEqual(manifest.commands.files.map((f: string) => path.basename(f)), COMMANDS);
   assert.match(pkg.version, /^1\.0\.\d+$/);
-  assert.strictEqual(pkg.devDependencies['@webship.co/workspace-plugin-api'], '^1.0.7');
+  assert.strictEqual(pkg.devDependencies['@webship.co/workspace-plugin-api'], '^1.0.14');
   assert.strictEqual(pkg.dependencies, undefined, 'the container family is asked when it is there, never required');
 });
 

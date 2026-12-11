@@ -55,6 +55,8 @@ export interface StartAnswer { ok: boolean; session: string; already?: boolean; 
 
 export class Sessions {
   private usable: { at: number; ok: boolean; why: string } | null = null;
+  /** The names a start is under way for in this dashboard: a second start of one is refused before screen is asked. */
+  private starting = new Set<string>();
 
   constructor(private deps: Deps) {}
 
@@ -105,9 +107,27 @@ export class Sessions {
 
   async list(): Promise<SessionRow[]> { return sessionRows(this.dir(), await this.live()); }
 
+  /**
+   * Start a session. When it answers ok the session is listed (or its command has already ended), so a
+   * second start of the same name is refused: `screen -dmS` can answer before the new session shows in
+   * `screen -ls` (#41; in CI two SCREEN processes of one name were left running), and two starts at once
+   * in this dashboard are refused by name before either asks screen.
+   */
   async start(req: StartRequest): Promise<StartAnswer> {
     const { session } = req;
     if (!validSession(session)) return { ok: false, session, why: 'a session name is lowercase letters, digits, dot, dash and underscore' };
+    if (this.starting.has(session)) return { ok: false, session, already: true };
+    this.starting.add(session);
+    try { return await this.startOnce(req); } finally { this.starting.delete(session); }
+  }
+
+  /** Whether `screen -ls` here lists the session (the host runner's are not asked: only screen here starts one). */
+  private async listedHere(session: string): Promise<boolean> {
+    return parseScreenLs((await this.screen(['-ls'])).stdout).some((r) => r.session === session);
+  }
+
+  private async startOnce(req: StartRequest): Promise<StartAnswer> {
+    const { session } = req;
     if (!fs.existsSync(req.dir)) return { ok: false, session, why: `no such folder: ${req.dir}` };
     const health = await this.deps.run('screen', ['--version'], this.deps.root, { timeoutMs: 10 * 1000 });
     if (health.code === -1) return { ok: false, session, why: 'screen is not installed where the dashboard runs (bash core/scripts/plugins/screens/host-install.sh --check says what to do)' };
@@ -124,6 +144,12 @@ export class Sessions {
     const line = req.interactive ? shellLine(req.command, exit) : runLine(req.command, log, exit);
     const out = await this.screen(startArgs({ session, line, screenrc: this.deps.screenrc, windowLog: req.interactive ? log : undefined }), req.dir, !!req.interactive);
     if (!out.ok) return { ok: false, session, why: (socketsProblem(`${out.stdout}\n${out.stderr}`) || String(out.stderr || out.stdout).trim().slice(-300) || 'screen refused to start it') };
+    // Bounded: up to 5 s for the session to be listed, or for its command to have ended already (its exit file).
+    for (let i = 0; i < 50; i += 1) {
+      if (await this.listedHere(session)) break;
+      if (fs.existsSync(exit)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     return { ok: true, session, log };
   }
 

@@ -253,3 +253,9 @@ files. Two hooks are newer than Webship Workspace 1.0.9: `api.addRunner` (the Bu
 row menus hand their runs over) and `api.addScreensPanel` (the list on the Screens page). The
 plugin registers on a dashboard without them, where everything else works the same, and uses them
 when `api.capabilities` names them (`runner`, `screens-panel`).
+
+## Languages
+
+The strings this plugin draws are in `i18n/en.json`, written from the sources by the core's extractor, and translated in `i18n/ar.json`, which the manifest's `translations` ships. On a dashboard drawn in Arabic the plugin's menus, pages and settings labels are in Arabic; an older dashboard shows the English text.
+
+After changing a text a person reads, run `WORKSPACE_APP=<core>/core/workspace-app npm run i18n` and add its translation to each catalog: `npm test` fails on a string that is not in the catalogs.

@@ -1,5 +1,9 @@
 # @webship.co/workspace-screens
 
+<!-- links:start -->
+**Links:** [npm](https://www.npmjs.com/package/@webship.co/workspace-screens) · [GitHub](https://github.com/webship/workspace-screens) · [Issues](https://github.com/webship/workspace-screens/issues) · [Releases](https://github.com/webship/workspace-screens/releases) · [Docs](https://webship.co/docs/webship-workspace/1.0.x/plugins/screens) · [Webship Workspace](https://webship.co/docs/webship-workspace/1.0.x)
+<!-- links:end -->
+
 Screens and terminals for [Webship Workspace](https://github.com/webship/workspace): the plugin
 that manages how work runs. Any `cmd-*.sh` (builders and tools, of the base and of every plugin) runs
 in a named, detached GNU `screen` session with a log, started from the dashboard or from your
@@ -11,7 +15,7 @@ whichever container runtime it uses.
 It is one of the Webship Workspace plugins: the base is where work starts, and this is added when
 you want it, from the terminal or from the dashboard.
 
-## Use it
+## Install
 
 ```bash
 cd ~/workspace
@@ -20,6 +24,8 @@ bash core/scripts/plugins.sh --activate screens --with-needs                    
 bash core/scripts/plugins.sh --install screens                          # the command, its functions, the screenrc, the settings
 bash core/scripts/plugins.sh --configure screens                        # core/config/plugin.screens.settings.yml
 ```
+
+Or the same steps with the core's command line, from the workspace: `webship-workspace plugin require screens --with-needs`, then `plugin activate`, `plugin install` (and `plugin configure`) with the same name.
 
 The same four steps are buttons on the dashboard's **Settings → Plugins** page. `--install` ends
 with the host check (below) and installs nothing on the machine.
